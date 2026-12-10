@@ -9,14 +9,14 @@ st.set_page_config(page_title="Grupo de Pesquisa", page_icon="🔬", layout="wid
 # --- CONEXÃO COM GOOGLE SHEETS ---
 @st.cache_resource
 def conectar_planilha():
+    base = "https://googleapis.com"
     scopes = [
-        "https://googleapis.com",
-        "https://googleapis.com"
+        base + "spreadsheets",
+        base + "drive"
     ]
     creds = Credentials.from_service_account_info(st.secrets["gcp_service_account"], scopes=scopes)
     client = gspread.authorize(creds)
     return client.open("Organizacao_Grupo_Pesquisa")
-
 
 try:
     planilha = conectar_planilha()
