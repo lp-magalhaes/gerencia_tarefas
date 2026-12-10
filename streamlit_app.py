@@ -17,6 +17,7 @@ def conectar_planilha():
     client = gspread.authorize(creds)
     return client.open("Organizacao_Grupo_Pesquisa")
 
+
 try:
     planilha = conectar_planilha()
 except Exception as e:
