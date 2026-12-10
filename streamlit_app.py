@@ -3,8 +3,6 @@ import streamlit.components.v1 as components
 import pandas as pd
 import gspread
 from google.oauth2.service_account import Credentials
-import smtplib
-from email.message import EmailMessage
 
 st.set_page_config(page_title="Grupo de Pesquisa", page_icon="🔬", layout="wide")
 
@@ -12,8 +10,8 @@ st.set_page_config(page_title="Grupo de Pesquisa", page_icon="🔬", layout="wid
 @st.cache_resource
 def conectar_planilha():
     scopes = [
-        "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive"
+        "https://googleapis.com",
+        "https://googleapis.com"
     ]
     creds = Credentials.from_service_account_info(st.secrets["gcp_service_account"], scopes=scopes)
     client = gspread.authorize(creds)
@@ -25,34 +23,52 @@ except Exception as e:
     st.error(f"Erro ao conectar na planilha: {e}")
     st.stop()
 
-# --- 1. CONTROLE DE ACESSO (LOGIN GOOGLE) ---
-if not st.user.is_logged_in:
+# --- 1. CONTROLE DE ACESSO (E-MAIL + SENHA DO GRUPO) ---
+if "logado" not in st.session_state:
+    st.session_state.logado = False
+    st.session_state.usuario_nome = ""
+    st.session_state.usuario_email = ""
+
+if not st.session_state.logado:
     st.title("🔬 Portal do Grupo de Pesquisa")
-    st.info("Acesso restrito aos membros cadastrados.")
-    st.button("Entrar com Conta Google", on_click=st.login, type="primary")
-    st.stop()
+    st.info("Insira seu e-mail cadastrado e a senha de acesso do grupo.")
 
-# Verifica se o e-mail logado está na aba 'Membros'
-aba_membros = planilha.worksheet("Membros")
-df_membros = pd.DataFrame(aba_membros.get_all_records())
-emails_autorizados = df_membros["Email"].str.strip().str.lower().tolist() if not df_membros.empty else []
+    with st.form("form_login"):
+        email_input = st.text_input("E-mail Institucional").strip().lower()
+        senha_input = st.text_input("Senha do Grupo", type="password")
+        entrar = st.form_submit_button("Entrar", type="primary")
 
-if st.user.email.lower() not in emails_autorizados:
-    st.error(f"Acesso negado! O e-mail **{st.user.email}** não está cadastrado no grupo.")
-    st.button("Sair", on_click=st.logout)
+        if entrar:
+            aba_membros = planilha.worksheet("Membros")
+            df_membros = pd.DataFrame(aba_membros.get_all_records())
+            
+            if not df_membros.empty:
+                df_membros["Email_limpo"] = df_membros["Email"].str.strip().str.lower()
+                usuario = df_membros[df_membros["Email_limpo"] == email_input]
+
+                if not usuario.empty and senha_input == st.secrets["acesso"]["senha_grupo"]:
+                    st.session_state.logado = True
+                    st.session_state.usuario_nome = usuario.iloc[0]["Nome"]
+                    st.session_state.usuario_email = email_input
+                    st.rerun()
+                else:
+                    st.error("E-mail não autorizado ou senha incorreta.")
+            else:
+                st.error("Nenhum membro cadastrado na planilha.")
     st.stop()
 
 # --- BARRA LATERAL ---
 with st.sidebar:
-    st.write(f"Olá, **{st.user.name}**!")
-    st.caption(st.user.email)
-    if st.button("Sair / Trocar Conta"):
-        st.logout()
+    st.write(f"Olá, **{st.session_state.usuario_nome}**!")
+    st.caption(st.session_state.usuario_email)
+    if st.button("Sair"):
+        st.session_state.logado = False
+        st.rerun()
 
 st.title("🔬 Painel do Grupo de Pesquisa")
 
 # --- ABAS PRINCIPAIS ---
-tab_tarefas, tab_agenda, tab_links, tab_email = st.tabs([
+tab_tarefas, tab_agenda, tab_links = st.tabs([
     "✅ Tarefas", "📅 Agenda", "🔗 Links Úteis"
 ])
 
@@ -60,6 +76,8 @@ tab_tarefas, tab_agenda, tab_links, tab_email = st.tabs([
 with tab_tarefas:
     aba_tarefas = planilha.worksheet("Tarefas")
     df_tarefas = pd.DataFrame(aba_tarefas.get_all_records())
+    aba_membros = planilha.worksheet("Membros")
+    df_membros = pd.DataFrame(aba_membros.get_all_records())
 
     col1, col2 = st.columns([2, 1])
     with col1:
@@ -88,7 +106,10 @@ with tab_tarefas:
         st.subheader("Nova Tarefa")
         with st.form("form_tarefa", clear_on_submit=True):
             nova_tarefa = st.text_input("Descrição da Tarefa")
-            responsavel = st.selectbox("Responsável", df_membros["Nome"].tolist() if not df_membros.empty else [st.user.name])
+            responsavel = st.selectbox(
+                "Responsável", 
+                df_membros["Nome"].tolist() if not df_membros.empty else [st.session_state.usuario_nome]
+            )
             prazo = st.date_input("Prazo")
             status = st.selectbox("Status Inicial", ["A Fazer", "Em Andamento"])
             if st.form_submit_button("Adicionar Tarefa"):
@@ -100,8 +121,7 @@ with tab_tarefas:
 # --- ABA 2: AGENDA GOOGLE ---
 with tab_agenda:
     st.subheader("Agenda do Grupo")
-    st.caption("Para exibir sua agenda: no Google Agenda web, vá em Configurações da Agenda > Integrar agenda > copie o código 'Incorporar' ou o link público.")
-    # Substitua a URL abaixo pela URL de incorporação da agenda do seu grupo
+    st.caption("Substitua o link no código pela URL de incorporação da agenda do seu grupo.")
     url_agenda = "https://google.com"
     components.iframe(url_agenda, height=600, scrolling=True)
 
