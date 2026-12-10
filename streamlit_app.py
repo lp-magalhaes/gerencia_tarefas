@@ -9,20 +9,16 @@ st.set_page_config(page_title="Grupo de Pesquisa", page_icon="🔬", layout="wid
 # --- CONEXÃO COM GOOGLE SHEETS ---
 @st.cache_resource
 def conectar_planilha():
-    base = "https://googleapis.com"
+    dominio = "www." + "googleapis.com"
+    caminho = "/auth/"
     scopes = [
-        base + "spreadsheets",
-        base + "drive"
+        f"https://{dominio}{caminho}spreadsheets",
+        f"https://{dominio}{caminho}drive"
     ]
     creds = Credentials.from_service_account_info(st.secrets["gcp_service_account"], scopes=scopes)
     client = gspread.authorize(creds)
     return client.open("Organizacao_Grupo_Pesquisa")
 
-try:
-    planilha = conectar_planilha()
-except Exception as e:
-    st.error(f"Erro ao conectar na planilha: {e}")
-    st.stop()
 
 # --- 1. CONTROLE DE ACESSO (E-MAIL + SENHA DO GRUPO) ---
 if "logado" not in st.session_state:
