@@ -125,7 +125,7 @@ with tab_tarefas:
 with tab_agenda:
     st.subheader("Agenda do Grupo")
     st.caption("Substitua o link no código pela URL de incorporação da agenda do seu grupo.")
-    url_agenda = "https://google.com"
+    url_agenda = "https://calendar.google.com/calendar/embed?src=c_5669b379dbaac3c9cbd02fa56c4a3c3ad92aca75669b2f9903d882f87fa4a5ed%40group.calendar.google.com&ctz=America%2FSao_Paulo"
     components.iframe(url_agenda, height=600, scrolling=True)
 
 # --- ABA 3: LINKS ÚTEIS ---
