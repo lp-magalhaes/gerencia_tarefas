@@ -18,6 +18,13 @@ def conectar_planilha():
     creds = Credentials.from_service_account_info(st.secrets["gcp_service_account"], scopes=scopes)
     client = gspread.authorize(creds)
     return client.open("Organizacao_Grupo_Pesquisa")
+    
+    try:
+        planilha = conectar_planilha()
+    except Exception as e:
+        st.error(f"Erro ao conectar na planilha: {e}")
+        st.stop()
+
 
 
 # --- 1. CONTROLE DE ACESSO (E-MAIL + SENHA DO GRUPO) ---
