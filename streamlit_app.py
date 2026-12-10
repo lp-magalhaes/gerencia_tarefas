@@ -53,7 +53,7 @@ st.title("🔬 Painel do Grupo de Pesquisa")
 
 # --- ABAS PRINCIPAIS ---
 tab_tarefas, tab_agenda, tab_links, tab_email = st.tabs([
-    "✅ Tarefas", "📅 Agenda", "🔗 Links Úteis", "✉️ Enviar E-mail"
+    "✅ Tarefas", "📅 Agenda", "🔗 Links Úteis"
 ])
 
 # --- ABA 1: TAREFAS ---
@@ -130,34 +130,3 @@ with tab_links:
                     aba_links.append_row([titulo_link, url_link, cat_link])
                     st.success("Link salvo!")
                     st.rerun()
-
-# --- ABA 4: ENVIO DE E-MAIL ---
-with tab_email:
-    st.subheader("Comunicação Rápida com Membros")
-    with st.form("form_email", clear_on_submit=True):
-        destinatarios = st.multiselect(
-            "Para:",
-            options=emails_autorizados,
-            default=emails_autorizados
-        )
-        assunto = st.text_input("Assunto")
-        mensagem = st.text_area("Mensagem", height=150)
-        
-        if st.form_submit_button("Enviar E-mail", type="primary"):
-            if destinatarios and assunto and mensagem:
-                try:
-                    msg = EmailMessage()
-                    msg.set_content(f"{mensagem}\n\n---\nEnviado por {st.user.name} via Portal do Grupo de Pesquisa.")
-                    msg["Subject"] = f"[Grupo de Pesquisa] {assunto}"
-                    msg["From"] = st.secrets["email"]["remetente"]
-                    msg["To"] = ", ".join(destinatarios)
-
-                    with smtplib.SMTP_SSL("https://gmail.com", 465) as smtp:
-                        smtp.login(st.secrets["email"]["remetente"], st.secrets["email"]["senha_app"])
-                        smtp.send_message(msg)
-                    st.success("E-mail enviado com sucesso!")
-                except Exception as e:
-                    st.error(f"Falha ao enviar e-mail: {e}")
-            else:
-                st.warning("Preencha todos os campos antes de enviar.")
-
