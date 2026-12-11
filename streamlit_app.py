@@ -3,9 +3,14 @@ import streamlit.components.v1 as components
 import pandas as pd
 import gspread
 from google.oauth2.service_account import Credentials
-from datetime import datetime
+from googleapiclient.discovery import build
+from datetime import datetime, timedelta
 
 st.set_page_config(page_title="Grupo de Pesquisa", page_icon="🔬", layout="wide")
+
+# --- CONSTANTES DE CONFIGURAÇÃO ---
+ID_AGENDA = "c_5669b379dbaac3c9cbd02fa56c4a3c3ad92aca75669b2f9903d882f87fa4a5ed@group.calendar.google.com"
+URL_AGENDA = f"https://calendar.google.com/calendar/embed?src={ID_AGENDA.replace('@', '%40')}&ctz=America%2FSao_Paulo"
 
 # --- CONEXÃO COM GOOGLE SHEETS ---
 @st.cache_resource
@@ -26,7 +31,31 @@ except Exception as e:
     st.error(f"Erro ao conectar na planilha: {e}")
     st.stop()
 
-# Função auxiliar para carregar abas com segurança
+# --- FUNÇÃO PARA CRIAR EVENTO AUTOMÁTICO NA AGENDA GOOGLE ---
+def adicionar_evento_agenda(titulo, data_inicio, data_fim, descricao=""):
+    try:
+        dominio = "www." + "googleapis.com"
+        caminho = "/auth/"
+        scopes = [f"https://{dominio}{caminho}calendar"]
+        creds = Credentials.from_service_account_info(st.secrets["gcp_service_account"], scopes=scopes)
+        service = build("calendar", "v3", credentials=creds)
+
+        # Na API do Google Calendar, eventos de dia inteiro usam data final exclusiva (+1 dia)
+        data_fim_exclusiva = data_fim + timedelta(days=1)
+
+        evento = {
+            "summary": titulo,
+            "description": descricao,
+            "start": {"date": str(data_inicio)},
+            "end": {"date": str(data_fim_exclusiva)},
+        }
+        service.events().insert(calendarId=ID_AGENDA, body=evento).execute()
+        return True
+    except Exception as e:
+        st.warning(f"Salvo na planilha, mas não foi possível sincronizar com a Agenda Google: {e}")
+        return False
+
+# --- FUNÇÃO AUXILIAR PARA CARREGAR ABAS ---
 def carregar_dados(nome_aba):
     try:
         aba = planilha.worksheet(nome_aba)
@@ -85,9 +114,6 @@ lista_membros = df_membros["Nome"].tolist() if not df_membros.empty else [st.ses
 aba_projetos, df_projetos = carregar_dados("Projetos")
 lista_projetos = df_projetos["Titulo"].tolist() if not df_projetos.empty and "Titulo" in df_projetos.columns else ["Geral / Sem Projeto"]
 
-# URL da Agenda (Centralizada para uso na aba Agenda e Equipamentos)
-URL_AGENDA = "https://calendar.google.com/calendar/embed?src=c_5669b379dbaac3c9cbd02fa56c4a3c3ad92aca75669b2f9903d882f87fa4a5ed%40group.calendar.google.com&ctz=America%2FSao_Paulo"
-
 # --- ABAS PRINCIPAIS ---
 tab_tarefas, tab_projetos, tab_equipamentos, tab_producao, tab_agenda, tab_links = st.tabs([
     "✅ Tarefas", 
@@ -135,9 +161,18 @@ with tab_tarefas:
             responsavel = st.selectbox("Responsável", lista_membros)
             prazo = st.date_input("Prazo")
             status = st.selectbox("Status Inicial", ["A Fazer", "Em Andamento"])
+            enviar_agenda_tarefa = st.checkbox("📅 Adicionar prazo na Agenda Google", value=True)
+            
             if st.form_submit_button("Adicionar Tarefa"):
                 if nova_tarefa and aba_tarefas:
                     aba_tarefas.append_row([nova_tarefa, responsavel, str(prazo), status])
+                    if enviar_agenda_tarefa:
+                        adicionar_evento_agenda(
+                            titulo=f"[Prazo Tarefa] {nova_tarefa}",
+                            data_inicio=prazo,
+                            data_fim=prazo,
+                            descricao=f"Responsável: {responsavel} | Status: {status}"
+                        )
                     st.success("Tarefa adicionada!")
                     st.rerun()
 
@@ -176,7 +211,6 @@ with tab_projetos:
                 st.success("Projetos atualizados!")
                 st.rerun()
                 
-            # Visualização detalhada em expanders
             st.markdown("#### Detalhamento Técnico")
             for _, row in df_proj_filtrado.iterrows():
                 with st.expander(f"📌 {row.get('Titulo', 'Sem Título')} ({row.get('Status', '')})"):
@@ -248,9 +282,7 @@ with tab_equipamentos:
         else:
             st.info("Nenhum equipamento ou reserva registrada.")
 
-        # Integração visual com a Agenda Google
-        with st.expander("📅 Consultar Calendário Geral do Grupo (Conferir Conflitos de Horário)", expanded=False):
-            st.caption("Dica: Crie um evento na Agenda Google do grupo após registrar sua reserva aqui.")
+        with st.expander("📅 Consultar Calendário Geral do Grupo", expanded=False):
             components.iframe(URL_AGENDA, height=450, scrolling=True)
 
     with col_e2:
@@ -263,12 +295,20 @@ with tab_equipamentos:
             e_inicio = st.date_input("Data Início")
             e_fim = st.date_input("Data Fim")
             e_obs = st.text_area("Horário / Observações / Detalhes de Manutenção")
+            enviar_agenda_equip = st.checkbox("📅 Criar evento automaticamente na Agenda Google", value=True)
 
             if st.form_submit_button("Salvar Registro"):
                 if e_nome and aba_equip:
                     aba_equip.append_row([
                         e_nome, e_tipo, e_status, e_resp, str(e_inicio), str(e_fim), e_obs
                     ])
+                    if enviar_agenda_equip:
+                        adicionar_evento_agenda(
+                            titulo=f"[{e_status}] {e_nome} ({e_resp})",
+                            data_inicio=e_inicio,
+                            data_fim=e_fim,
+                            descricao=f"Tipo: {e_tipo}\nResponsável: {e_resp}\nObs: {e_obs}"
+                        )
                     st.success("Registro de equipamento salvo!")
                     st.rerun()
 
@@ -279,7 +319,6 @@ with tab_producao:
     aba_prod, df_prod = carregar_dados("Producao")
     st.subheader("Produção Científica e Indicadores do Grupo")
 
-    # --- PAINEL DE INDICADORES E GRÁFICOS ---
     if not df_prod.empty:
         m1, m2, m3, m4 = st.columns(4)
         total_prod = len(df_prod)
@@ -306,7 +345,6 @@ with tab_producao:
                 contagem_ano = df_prod["Ano"].astype(str).value_counts().sort_index()
                 st.bar_chart(contagem_ano)
 
-        # --- EXPORTAÇÃO DE RELATÓRIOS ---
         st.markdown("#### 📥 Exportar Relatório para Agências / Pós-Graduação")
         col_exp1, col_exp2 = st.columns(2)
 
@@ -318,7 +356,6 @@ with tab_producao:
             mime="text/csv",
         )
 
-        # Gera relatório textual formatado para relatórios Sucupira / CNPq / FAPESP
         relatorio_txt = f"RELATÓRIO DE PRODUÇÃO CIENTÍFICA - GERADO EM {datetime.now().strftime('%d/%m/%Y')}\n"
         relatorio_txt += "="*70 + "\n\n"
         for idx, r in df_prod.iterrows():
@@ -335,7 +372,6 @@ with tab_producao:
         )
         st.divider()
 
-    # --- TABELA E FORMULÁRIO DE CADASTRO ---
     col_pr1, col_pr2 = st.columns([2, 1])
     with col_pr1:
         st.markdown("#### Acervo Registrado")
